@@ -19,6 +19,10 @@ A prior copy of the game is required to extract the assets.
 
 ### Windows
 
+There are two supported ways to build the Windows executable. [MSYS2](#msys2) builds it from a native Windows shell, while [WSL2](#wsl2) cross-compiles it from a Linux environment using mingw-w64. Both produce a native `.exe`; use whichever you prefer.
+
+#### MSYS2
+
 1. Install and update MSYS2, following all the directions listed on https://www.msys2.org/.
 2. From the start menu, launch MSYS2 MinGW and install required packages depending on your machine (do **NOT** launch "MSYS2 MSYS"):
   * 64-bit: Launch "MSYS2 MinGW 64-bit" and install: `pacman -S git make python3 mingw-w64-x86_64-gcc`
@@ -39,9 +43,20 @@ A prior copy of the game is required to extract the assets.
 5. When you execute `gcc -v`, be sure you see `Target: i686-w64-mingw32` or `Target: x86_64-w64-mingw32`. If you see `Target: x86_64-pc-msys`, you either opened the wrong MSYS start menu entry or installed the incorrect gcc package.
 6. When switching between building for other platforms, run `make -C tools clean` first to allow for the tools to recompile on the new platform. This also helps when switching between shells like WSL and MSYS2.
 
+#### WSL2
+
+WSL2 cross-compiles a native Windows `.exe` with mingw-w64, so no MSYS2 installation is needed.
+
+1. Install WSL2 and Debian, run `wsl --install -d Debian`
+2. Install the prerequisites: `sudo apt update && sudo apt install -y git build-essential bsdextrautils python3 gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 binutils-mingw-w64-x86-64`.
+3. Clone the repo and enter it: `git clone https://github.com/sm64-port/sm64-port.git && cd sm64-port`.
+4. Place a *Super Mario 64* ROM called `baserom.<VERSION>.z64` in the repository root, where `VERSION` is `us`, `jp`, or `eu`.
+5. Run `make TARGET_WINDOWS=1` (optionally add `VERSION=<VERSION>` and `-j$(nproc)`). This uses the mingw-w64 cross compiler and the DirectX 11 renderer.
+6. The executable is located at `build/<VERSION>_pc/sm64.<VERSION>.exe` inside the repository.
+
 ### Debugging
 
-The code can be debugged using `gdb`. On Linux install the `gdb` package and execute `gdb <executable>`. On MSYS2 install by executing `pacman -S winpty gdb` and execute `winpty gdb <executable>`. The `winpty` program makes sure the keyboard works correctly in the terminal. Also consider changing the `-mwindows` compile flag to `-mconsole` to be able to see stdout/stderr as well as be able to press Ctrl+C to interrupt the program. In the Makefile, make sure you compile the sources using `-g` rather than `-O2` to include debugging symbols. See any online tutorial for how to use gdb.
+The code can be debugged using `gdb`. On Linux install the `gdb` package and execute `gdb <executable>`. On MSYS2 install by executing `pacman -S winpty gdb` and execute `winpty gdb <executable>`. The `winpty` program makes sure the keyboard works correctly in the terminal. Also consider changing the `-mwindows` compile flag to `-mconsole` (or build with `make WINDOWS_SUBSYSTEM=console` when cross-compiling) to be able to see stdout/stderr as well as be able to press Ctrl+C to interrupt the program. In the Makefile, make sure you compile the sources using `-g` rather than `-O2` to include debugging symbols. See any online tutorial for how to use gdb.
 
 ## ROM building
 

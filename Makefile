@@ -19,6 +19,8 @@ DEFINES :=
 TARGET_N64 ?= 0
 # Build for Emscripten/WebGL
 TARGET_WEB ?= 0
+# Windows executable subsystem: windows (no console) or console (keeps stdout/stderr)
+WINDOWS_SUBSYSTEM ?= windows
 # Compiler to use (ido or gcc)
 
 
@@ -35,11 +37,13 @@ ifeq ($(TARGET_N64),0)
   COMPILER := gcc
   NON_MATCHING := 1
   GRUCODE := f3dex2e
-  TARGET_WINDOWS := 0
+  # Can be forced on a non-Windows host (e.g. 'make TARGET_WINDOWS=1' in WSL2)
+  # to cross-compile a Windows executable with mingw-w64.
+  TARGET_WINDOWS ?= 0
   ifeq ($(TARGET_WEB),0)
     ifeq ($(OS),Windows_NT)
       TARGET_WINDOWS := 1
-    else
+    else ifeq ($(TARGET_WINDOWS),0)
       # TODO: Detect Mac OS X, BSD, etc. For now, assume Linux
       TARGET_LINUX := 1
     endif
@@ -456,10 +460,19 @@ export LANG := C
 
 else # TARGET_N64
 
-AS := as
+# When cross-compiling a Windows executable from a non-Windows host (for
+# example WSL2), CROSS selects the mingw-w64 toolchain prefix. On Windows
+# itself (MSYS2) the tools are already prefixed, so CROSS stays empty.
+ifeq ($(TARGET_WINDOWS),1)
+  ifneq ($(OS),Windows_NT)
+    CROSS ?= x86_64-w64-mingw32-
+  endif
+endif
+
+AS := $(CROSS)as
 ifneq ($(TARGET_WEB),1)
-  CC := gcc
-  CXX := g++
+  CC := $(CROSS)gcc
+  CXX := $(CROSS)g++
 else
   CC := emcc
 endif
@@ -468,14 +481,16 @@ ifeq ($(CXX_FILES),"")
 else
   LD := $(CXX)
 endif
-OBJDUMP := objdump
-OBJCOPY := objcopy
+OBJDUMP := $(CROSS)objdump
+OBJCOPY := $(CROSS)objcopy
 PYTHON := python3
 
 # Platform-specific compiler and linker flags
 ifeq ($(TARGET_WINDOWS),1)
   PLATFORM_CFLAGS  := -DTARGET_WINDOWS
-  PLATFORM_LDFLAGS := -lm -lxinput9_1_0 -lole32 -no-pie -mwindows
+  # -lwinpthread provides clock_gettime(), which is missing from the win32
+  # thread model that some mingw-w64 distributions default to (Debian/Ubuntu).
+  PLATFORM_LDFLAGS := -lm -lxinput9_1_0 -lole32 -lwinpthread -no-pie -m$(WINDOWS_SUBSYSTEM)
 endif
 ifeq ($(TARGET_LINUX),1)
   PLATFORM_CFLAGS  := -DTARGET_LINUX `pkg-config --cflags libusb-1.0`
@@ -778,10 +793,13 @@ $(SOUND_BIN_DIR)/%.m64: $(SOUND_BIN_DIR)/%.o
 #==============================================================================#
 
 # Convert binary file to a comma-separated list of byte values for inclusion in C code
+# Write to a temporary file first: if hexdump fails (e.g. it is not installed) the
+# redirection must not leave an empty file behind that make considers up to date.
 $(BUILD_DIR)/%.inc.c: $(BUILD_DIR)/%
 	$(call print,Converting to C:,$<,$@)
-	$(V)hexdump -v -e '1/1 "0x%X,"' $< > $@
-	$(V)echo >> $@
+	$(V)hexdump -v -e '1/1 "0x%X,"' $< > $@.tmp
+	$(V)echo >> $@.tmp
+	$(V)mv $@.tmp $@
 
 # Generate animation data
 $(BUILD_DIR)/assets/mario_anim_data.c: $(wildcard assets/anims/*.inc.c)
